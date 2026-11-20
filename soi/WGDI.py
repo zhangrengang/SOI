@@ -1753,7 +1753,11 @@ nw_order - > {}'.format(treefile)
 
         outlist = '{}.wintrees'.format(self.alignment)
         outfig = outlist + '.pdf'
-        from topl_distribution import Block, plot_chrom
+        try:
+            from topl_distribution import Block, plot_chrom
+        except Exception as e:      # ~/src/topl_distribution.py 是 py2 时代写的（import 的 small_tools 含 print 语句）
+            logger.warning('topl_distribution 不可用（{}）：只写 .wintrees 表、跳过 pdf'.format(e))
+            Block, plot_chrom = None, None
         d_blocks = OrderedDict()
         topos = []
         f = open(outlist, 'w')
@@ -1766,6 +1770,8 @@ nw_order - > {}'.format(treefile)
             topo = ColinearGroups().get_topology(treefile)
             line = [chrom, sidx, eidx, sid, eid, topo]
             print('\t'.join(map(str, line)), file=f)
+            if Block is None:
+                continue
             block = Block([d_genes[sid], d_genes[eid]])
             block.topl = topo
             try:
@@ -1775,7 +1781,8 @@ nw_order - > {}'.format(treefile)
             topos += [topo]
         f.close()
 
-        plot_chrom(d_blocks, outfig, topos=topos)
+        if plot_chrom is not None:
+            plot_chrom(d_blocks, outfig, topos=topos)
 
 
 class AlignmentLine:
