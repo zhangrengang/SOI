@@ -1646,11 +1646,14 @@ class Alignment:
         plot_depth_violin(depthfile, outfigs='{}.depth.pdf'.format(prefix), ref=ref, title=title)
 
     def win_trees(self, pep, gff, win_size=50, win_step=10, min_ratio=0.7,
-                  min_seqs=4, tmpdir='tmp', exclude_ref=False, **kargs):
+                  min_seqs=4, tmpdir='tmp', exclude_ref=False, root=None, **kargs):
         mkdirs(tmpdir)
         logger.info('vars: {}'.format(vars()))
         prefix = '{}/{}'.format(tmpdir, os.path.basename(self.alignment))
-        species = self.species
+        # 物种名优先取 colnames（rename.list 的列名）；没给才回落到基因 id 的 '<sp>|' 前缀。
+        #   原因：同一物种的多个拷贝列（如 Reevesia_pubescens_R / _H）基因 id 前缀相同，
+        #   按前缀取会被去重成 _1/_2；de novo 样本的 id 又不带 '|'，会变成"每条基因一个物种"。
+        species = self.colnames if self.colnames else self.species
         logger.info('species: {}'.format(species))
 
         logger.info('loading {}'.format(pep))
@@ -1699,7 +1702,9 @@ class Alignment:
             cmd_file = '{}.aln-cmds.list'.format(prefix)
             run_job(cmd_file, cmd_list=cmd_list, tc_tasks=100, by_bin=20)
 
-        root = species[1] if exclude_ref else species[0]
+        if root is None:
+            root = species[1] if exclude_ref else species[0]
+        logger.info('root: {}'.format(root))
         opts = '-o {}'.format(root)
         cmd_list = []
         d_treefiles = OrderedDict()
