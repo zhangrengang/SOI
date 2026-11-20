@@ -1741,8 +1741,7 @@ class Alignment:
                 cmds += [cmd]
                 cmd = 'nw_reroot "{intre}" {root} | nw_prune - {root} '.format(
                     intre=iqtreefile, root=root,)
-                cmd += ' | nw_topology -I - | nw_order - | nw_order - -c d | \
-nw_order - > {}'.format(treefile)
+                cmd += ' | nw_topology -I - | nw_order - | nw_order - -c d | nw_order - > {}'.format(treefile)
                 cmds += [cmd]
                 cmds = ' && '.join(cmds)
                 d_treefiles[(chrom, start, end)] = treefile
