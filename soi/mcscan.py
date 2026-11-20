@@ -112,16 +112,19 @@ class KaKs():
 			self.ks = 0
 
 	def parse_wgdi(self, method='NG86'):
-		# WGDI 原生 6 列；尾部多出的附加列忽略（soi-wgdi ks 在右边加 col1/col2）
-		info = tuple(self.info)[:6]
+		# WGDI 原生 6 列；第 7/8 列是 soi-wgdi ks 追加的列名（col1/col2）
+		info = tuple(self.info)
 		try:
-			(g1, g2, dN_NG86, dS_NG86, dN_YN00, dS_YN00) = info
+			(g1, g2, dN_NG86, dS_NG86, dN_YN00, dS_YN00) = info[:6]
 		except ValueError:
 			# 坏行：pair/sequence 都显式置空，免得 lazy 的 parse_pair 取不到属性
 			self.pair = self.sequence = (None, None)
 			self.ks = None
 			return
 		self.pair = self.sequence = (g1, g2)
+		# 有列名就直接当物种对用（A/B 拷贝后缀只在列名里，基因 id 里没有）
+		if len(info) >= 8 and info[6] and info[7]:
+			self.species_pair = (info[6], info[7])
 		d = {'YN00': dS_YN00, 'NG86': dS_NG86}
 		ks = d[method.upper()]
 		try:
@@ -168,7 +171,10 @@ class KaKs():
 		return match.groups()  # tuple(Sequence.split('-'))
 	@lazyproperty
 	def species(self):
-		return self.gene2species(self.pair)
+		# 8 列格式（soi-wgdi ks）自带两列列名：直接当物种对；
+		# 6 列原生格式仍从基因 id 的 SPECIES|GENE 里解析
+		sp = getattr(self, 'species_pair', None)
+		return sp if sp else self.gene2species(self.pair)
 
 	def gene2species(self, gene_pair):
 		sp1, sp2 = gene_pair if gene_pair == (None, None) else \
