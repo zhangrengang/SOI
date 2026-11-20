@@ -1870,7 +1870,8 @@ def main():
         gff, chroms, col1, col2 = sys.argv[3:7]
         Alignment(alignment, **kargs).swapcols(gff, chroms, col1, col2, **kargs)
     elif subcmd == 'ks':
-        # ks <alignment> <cds> <pep> colnames= col1= col2= [prefix=] [tmpdir=]
+        # ks <alignment> <cds> <pep> colnames= col1= [col2=] [prefix=] [tmpdir=]
+        #    [ncpu=1] [clean=1] [align_software=muscle]
         cds, pep = sys.argv[3:5]
         from .ks_align import run_ks
         run_ks(alignment, cds, pep, **kargs)
