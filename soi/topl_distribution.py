@@ -331,12 +331,24 @@ svg2pdf {prefix}_topo_{i}_{count}.svg && rm {prefix}_topo_{i}_{count}.svg '.form
 	# bar
 	outfig = prefix + '_chrbar.pdf'
 	plot_chrom(d_blocks, outfig)
+def _create_colors(n):
+	"""调色板（原来从 ~/src/Stairway_plot.py 取，那份是 py2，这里就地实现）"""
+	import numpy as np
+	from matplotlib import cm
+	if n <= 10:
+		cmap = cm.get_cmap('tab10')
+	elif n <= 20:
+		cmap = cm.get_cmap('tab20')
+	else:
+		cmap = cm.get_cmap('viridis', n)
+	return cmap(np.linspace(0, 1, n))
+
+
 def create_colors_from_topos(topos, min_ratio=0.005):
-	from Stairway_plot import create_colors
 	n = len(topos)
 	d_count = Counter(topos)
 	top = [k for k, c in list(d_count.items()) if 1.0*c/n > min_ratio]
-	colors = create_colors(len(top)+1)
+	colors = _create_colors(len(top)+1)
 	d_colors = {}
 	for i, (topo, c) in enumerate(d_count.items()):
 		try: color = colors[i]
