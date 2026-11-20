@@ -21,6 +21,8 @@ to codons -> PAML yn00, keeping both dN/dS sets.
               combination, <stem> for several]
   tmpdir    : base dir of the intermediates [default: <prefix>.tmp]
   ncpu      : combinations run in parallel; each one is its own `wgdi -ks`
+              (every process loads cds+pep into memory: the full pre-study set
+              is ~2.5 GB RSS and ~30 s of startup, so keep ncpu x 2.5 GB in RAM)
   clean     : 1 (default) remove the intermediates dir once the table is written
               (a combination with no result always keeps its dir)
 
