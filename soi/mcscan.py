@@ -112,13 +112,13 @@ class KaKs():
 			self.ks = 0
 
 	def parse_wgdi(self, method='NG86'):
+		# WGDI 原生 6 列；尾部多出的附加列忽略（soi-wgdi ks 在右边加 col1/col2）
+		info = tuple(self.info)[:6]
 		try:
-			(g1, g2, dN_NG86, dS_NG86, dN_YN00, dS_YN00) = self.info
+			(g1, g2, dN_NG86, dS_NG86, dN_YN00, dS_YN00) = info
 		except ValueError:
-			try:
-				self.pair = (g1, g2) = tuple(self.info)
-			except ValueError:
-				self.pair = (None, None)
+			# 坏行：pair/sequence 都显式置空，免得 lazy 的 parse_pair 取不到属性
+			self.pair = self.sequence = (None, None)
 			self.ks = None
 			return
 		self.pair = self.sequence = (g1, g2)
@@ -158,7 +158,7 @@ class KaKs():
 		back to (None, None).
 		'''
 		if not isinstance(getattr(self, 'sequence', None), str):
-			return self.sequence  # WGDI: already a (g1, g2) tuple
+			return getattr(self, 'sequence', None)  # WGDI: already a (g1, g2) tuple
 #			pattern = r'(\S+)\-([A-Z][a-z]*[_\-]\S+\|\S+)'
 		pattern = r'(\S+\|\S+)\-(\S+\|\S+)'
 		match = re.compile(pattern).match(self.sequence)
