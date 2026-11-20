@@ -1663,6 +1663,7 @@ class Alignment:
         logger.info('loading {}'.format(self.alignment))
         lines = []
         d_alnfiles = {}
+        spmap = {}
         cmd_list = []
         nolost = 0
         nsp = len(species) - 1 if exclude_ref else len(species)
@@ -1686,6 +1687,8 @@ class Alignment:
             alnSeq = outSeq + '.aln'
             alnTrim = alnSeq + '.trimal'
             d_alnfiles[id] = alnTrim
+            for sp in set(sp for _, sp in valid):
+                spmap[sp] = sp   # catAln 用 idmap 认物种名（per-gene fasta 的 id 只有物种名，没有 "|"）
             cmds = []
             cmd = 'mafft --auto "{}" > "{}" 2> /dev/null'.format(
                 outSeq, alnSeq)
@@ -1725,7 +1728,7 @@ class Alignment:
                             for line in lines if line.id in d_alnfiles]
                 outALN = '{}.{}.aln'.format(prefix, id)
                 with open(outALN, 'w') as f:
-                    catAln(alnfiles, f)
+                    catAln(alnfiles, f, idmap=spmap)
                 alnTrim = outALN + '.trimal'
                 iqtreefile = alnTrim + '.treefile'
                 treefile = alnTrim + '.tre'
