@@ -1869,6 +1869,11 @@ def main():
     elif subcmd == 'swapcols':
         gff, chroms, col1, col2 = sys.argv[3:7]
         Alignment(alignment, **kargs).swapcols(gff, chroms, col1, col2, **kargs)
+    elif subcmd == 'ks':
+        # ks <alignment> <cds> <pep> colnames= col1= col2= [prefix=] [tmpdir=]
+        cds, pep = sys.argv[3:5]
+        from .ks_align import run_ks
+        run_ks(alignment, cds, pep, **kargs)
     elif subcmd == 'depthplot':
         # 只画图：soi-wgdi depthplot <深度表> <输出.pdf> [kargs]
         # 输出 pdf 必填 —— 缺了就直接报错，不许静默不出图
