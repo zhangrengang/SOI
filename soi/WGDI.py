@@ -1753,10 +1753,13 @@ class Alignment:
         outlist = '{}.wintrees'.format(self.alignment)
         outfig = outlist + '.pdf'
         try:
-            from topl_distribution import Block, plot_chrom
-        except Exception as e:      # ~/src/topl_distribution.py 是 py2 时代写的（import 的 small_tools 含 print 语句）
-            logger.warning('topl_distribution 不可用（{}）：只写 .wintrees 表、跳过 pdf'.format(e))
-            Block, plot_chrom = None, None
+            from .topl_distribution import Block, plot_chrom      # 已移植进包（py3）
+        except Exception as e:
+            try:
+                from topl_distribution import Block, plot_chrom    # 兼容旧的 PYTHONPATH 版
+            except Exception as e2:
+                logger.warning('topl_distribution 不可用（{} / {}）：只写 .wintrees 表、跳过 pdf'.format(e, e2))
+                Block, plot_chrom = None, None
         d_blocks = OrderedDict()
         topos = []
         f = open(outlist, 'w')
