@@ -1004,6 +1004,27 @@ class Alignment:
         return n_swap
 
 
+    def _log_fill_rate(self, d_fill, title='fill rate by species (filled cells / usable rows x copies)'):
+        """统一的填充率打印（baitmap 与 orthomap 共用同一格式）。
+
+        d_fill: OrderedDict {sample: (nrow, {copy: filled})}
+                nrow = 该样本可用行数（分母按行算，格数 = nrow × 拷贝数）
+        """
+        hdr = '  {:<32}{:>8}{:>8}{:>8}   {}'
+        logger.info(title)
+        logger.info(hdr.format('species', 'filled', 'target', 'pct', 'per copy'))
+        t_fill = t_tgt = 0
+        for sp, (nrow, per) in d_fill.items():
+            tgt = nrow * len(per)
+            got = sum(per.values())
+            t_fill += got
+            t_tgt += tgt
+            logger.info(hdr.format(
+                sp, got, tgt, '{:.1f}%'.format(100.0 * got / tgt if tgt else 0.0),
+                ' '.join('{} {}/{}'.format(c, n, nrow) for c, n in sorted(per.items()))))
+        logger.info(hdr.format('TOTAL', t_fill, t_tgt,
+                               '{:.1f}%'.format(100.0 * t_fill / t_tgt if t_tgt else 0.0), ''))
+
     def baitmap(self, seqfile, sample, prefix=None, fout=None, **kargs):
         '''Append assembled sequences as a set of new columns (one per copy).
 
@@ -1052,15 +1073,9 @@ class Alignment:
             raise ValueError('No sequences matched reference cells in {}'.format(seqfile))
         logger.info('Loaded {} seqs, copies: {}'.format(nseq,
             {c: len(g) for c, g in sorted(d_copy.items())}))
-        _nrow = len(lines)
-        _per = {c: len(g) for c, g in sorted(d_copy.items())}
-        _tot = sum(_per.values())
-        _tgt = _nrow * len(_per)
-        logger.info('{} fill: {}/{} cell(s) = {:.1f}%  by copy: {}'.format(
-            sample, _tot, _tgt, 100.0 * _tot / _tgt if _tgt else 0.0,
-            ', '.join('{} {}/{} ({:.1f}%)'.format(c, n, _nrow,
-                      100.0 * n / _nrow if _nrow else 0.0)
-                      for c, n in _per.items())))
+        self._log_fill_rate(
+            OrderedDict([(sample, (len(lines),
+                                   {c: len(g) for c, g in sorted(d_copy.items())}))]))
         # output: new columns {sample}_{copy} appended after the reference columns
         if prefix:
             fout = open('{}.alignment.csv'.format(prefix), 'w')
@@ -1447,28 +1462,14 @@ class Alignment:
                 '{:>7} ({:>4.1f}%)'.format(t['conflict'], 100.0 * t['conflict'] / tot)))
             logger.info('  conflict 中靠随机平手的: {} ({:.1f}% of conflict, {:.1f}% of assigned)'
                         .format(t_conftie, 100.0 * t_conftie / max(t['conflict'], 1), 100.0 * t_conftie / tot))
-        # ---- 填充率（每样本：已填格子 / (该 ref 可用行 × 该 ref 拷贝数)）
-        #      分母用 d_keep[rf]（all_genes=0 时只算该 ref 自己拷贝列都非空的行），
-        #      与 Species/stat.sh 的「填充率%」同口径：一行算一个 locus，格数按拷贝展开。
-        logger.info('orthomap: fill rate by species (filled cells / usable rows x copies)')
-        _hdr = '  {:<32}{:>8}{:>8}{:>8}   {}'
-        logger.info(_hdr.format('species', 'filled', 'target', 'pct', 'per copy'))
+        # ---- 填充率（每样本：已填格子 / (该 ref 可用行 × 该 ref 拷贝数)），与 baitmap 同一打印格式
+        d_fill = OrderedDict()
         for _sp in new_samples:
             _rf = ref_of.get(_sp)
-            _nrow = d_keep.get(_rf, len(rows))
             _copies = [c for _, _, c in d_cols.get(_rf, [])]
-            _tgt = _nrow * len(_copies)
-            _per = {c: len(d_new.get((_sp, c), {})) for c in _copies}
-            _got = sum(_per.values())
-            logger.info(_hdr.format(
-                _sp, _got, _tgt,
-                '{:.1f}%'.format(100.0 * _got / _tgt if _tgt else 0.0),
-                ' '.join('{} {}/{}'.format(c, n, _nrow) for c, n in sorted(_per.items()))))
-        _tot_fill = sum(len(v) for v in d_new.values())
-        _tot_tgt = sum(d_keep.get(ref_of.get(sp), len(rows)) * len(d_cols.get(ref_of.get(sp), []))
-                       for sp in new_samples)
-        logger.info(_hdr.format('TOTAL', _tot_fill, _tot_tgt,
-                    '{:.1f}%'.format(100.0 * _tot_fill / _tot_tgt if _tot_tgt else 0.0), ''))
+            d_fill[_sp] = (d_keep.get(_rf, len(rows)),
+                           {c: len(d_new.get((_sp, c), {})) for c in _copies})
+        self._log_fill_rate(d_fill)
 
         # ---- write matrix (original columns kept; sample columns appended, or
         #      rewritten in place when the name already exists)
