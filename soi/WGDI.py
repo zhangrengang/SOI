@@ -780,7 +780,7 @@ class Alignment:
 
     def genetrees(self, pep, cds=None, outdir='genetrees', genetrees='sg.genetrees',
                   prefix=None, alignments='sg.alignments', max_missing=0.5, ncpu=50,
-                  tree_from='cds', **kargs):
+                  tree_from='cds', nbin=10, **kargs):
         # tree_from: 'cds'(默认, pal2nal 出密码子比对建树) / 'pep'(只用蛋白比对建树, 跳过 CDS)
         use_pep = str(tree_from).lower() == 'pep'
         if use_pep:
@@ -870,7 +870,6 @@ class Alignment:
         used_trees = pepTreefiles if use_pep else cdsTreefiles
         logger.info('Filtered {} total SGs -> {} kept (min_genes>=4, max_missing<={}; tree_from={})'.format(
             i, len(used_alns), max_missing, 'pep' if use_pep else 'cds'))
-        nbin = 10
         cmd_file = '{}/{}.cmds.list'.format(self.tmpdir, 'pep' if use_pep else 'cds')
         run_job(cmd_file, cmd_list=cmd_list, tc_tasks=ncpu, by_bin=nbin,
                 fail_exit=False)
@@ -1053,6 +1052,15 @@ class Alignment:
             raise ValueError('No sequences matched reference cells in {}'.format(seqfile))
         logger.info('Loaded {} seqs, copies: {}'.format(nseq,
             {c: len(g) for c, g in sorted(d_copy.items())}))
+        _nrow = len(lines)
+        _per = {c: len(g) for c, g in sorted(d_copy.items())}
+        _tot = sum(_per.values())
+        _tgt = _nrow * len(_per)
+        logger.info('{} fill: {}/{} cell(s) = {:.1f}%  by copy: {}'.format(
+            sample, _tot, _tgt, 100.0 * _tot / _tgt if _tgt else 0.0,
+            ', '.join('{} {}/{} ({:.1f}%)'.format(c, n, _nrow,
+                      100.0 * n / _nrow if _nrow else 0.0)
+                      for c, n in _per.items())))
         # output: new columns {sample}_{copy} appended after the reference columns
         if prefix:
             fout = open('{}.alignment.csv'.format(prefix), 'w')
@@ -1242,7 +1250,7 @@ class Alignment:
         rows = list(self.indexed())
         # ---- 每个 ref 的"可用行"各算各的：all_genes=0 时只认"该 ref 自己的拷贝列都非空"
         #      （多个 ref 各有自己的完全保留家族，不能取交集）
-        d_ref, d_gene_row = {}, {}
+        d_ref, d_gene_row, d_keep = {}, {}, {}
         for rf in d_cols:
             cols_rf = [(i, cn, copy) for i, cn, copy in d_cols[rf]]
             n_new_rf = len([sp for sp in new_samples if sp in d_samples[rf]])
@@ -1258,6 +1266,7 @@ class Alignment:
                         continue
                     d_ref.setdefault(g, set()).add(cn)
                     d_gene_row.setdefault(g, (r, cn, copy, rf))
+            d_keep[rf] = n_keep
             logger.info('orthomap: ref {} = matrix id {}, copies {}, {} new samples; '
                         'all_genes={} -> {} of {} rows usable'.format(
                             rf, d_refid[rf], [c for _, _, c in d_cols[rf]], n_new_rf,
@@ -1438,6 +1447,29 @@ class Alignment:
                 '{:>7} ({:>4.1f}%)'.format(t['conflict'], 100.0 * t['conflict'] / tot)))
             logger.info('  conflict 中靠随机平手的: {} ({:.1f}% of conflict, {:.1f}% of assigned)'
                         .format(t_conftie, 100.0 * t_conftie / max(t['conflict'], 1), 100.0 * t_conftie / tot))
+        # ---- 填充率（每样本：已填格子 / (该 ref 可用行 × 该 ref 拷贝数)）
+        #      分母用 d_keep[rf]（all_genes=0 时只算该 ref 自己拷贝列都非空的行），
+        #      与 Species/stat.sh 的「填充率%」同口径：一行算一个 locus，格数按拷贝展开。
+        logger.info('orthomap: fill rate by species (filled cells / usable rows x copies)')
+        _hdr = '  {:<32}{:>8}{:>8}{:>8}   {}'
+        logger.info(_hdr.format('species', 'filled', 'target', 'pct', 'per copy'))
+        for _sp in new_samples:
+            _rf = ref_of.get(_sp)
+            _nrow = d_keep.get(_rf, len(rows))
+            _copies = [c for _, _, c in d_cols.get(_rf, [])]
+            _tgt = _nrow * len(_copies)
+            _per = {c: len(d_new.get((_sp, c), {})) for c in _copies}
+            _got = sum(_per.values())
+            logger.info(_hdr.format(
+                _sp, _got, _tgt,
+                '{:.1f}%'.format(100.0 * _got / _tgt if _tgt else 0.0),
+                ' '.join('{} {}/{}'.format(c, n, _nrow) for c, n in sorted(_per.items()))))
+        _tot_fill = sum(len(v) for v in d_new.values())
+        _tot_tgt = sum(d_keep.get(ref_of.get(sp), len(rows)) * len(d_cols.get(ref_of.get(sp), []))
+                       for sp in new_samples)
+        logger.info(_hdr.format('TOTAL', _tot_fill, _tot_tgt,
+                    '{:.1f}%'.format(100.0 * _tot_fill / _tot_tgt if _tot_tgt else 0.0), ''))
+
         # ---- write matrix (original columns kept; sample columns appended, or
         #      rewritten in place when the name already exists)
         if out is None:
