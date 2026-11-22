@@ -1038,6 +1038,9 @@ class Alignment:
         from Bio import SeqIO
         import re
         copy_sep = kargs.pop('copy_sep', '_')
+        # fill_ref=<ref>：分母只算该 ref 自己拷贝列都非空的行（与 orthomap 的 fill rate 同口径）。
+        # 不给则用整张矩阵的全部行作分母（NaN 时百分数会显得很低，属"全矩阵口径"，不是异常）。
+        fill_ref = kargs.pop('fill_ref', None)
         lines = list(self)
         pat = re.compile(r'^(\d+)_XG(\d+)$')
         d_copy = {}  # copy -> {row_index: seq id}
@@ -1073,9 +1076,20 @@ class Alignment:
             raise ValueError('No sequences matched reference cells in {}'.format(seqfile))
         logger.info('Loaded {} seqs, copies: {}'.format(nseq,
             {c: len(g) for c, g in sorted(d_copy.items())}))
+        if fill_ref:
+            _ridx = [i for i, cn in enumerate(self.colnames)
+                     if cn == fill_ref or cn.startswith(fill_ref + copy_sep)]
+            _nrow = sum(1 for ln in lines
+                        if all(ln.genes[i] is not None for i in _ridx)) if _ridx else len(lines)
+            _title = ('fill rate of {} (filled cells / usable rows of ref {} x copies)'
+                      .format(sample, fill_ref))
+        else:
+            _nrow = len(lines)
+            _title = ('fill rate of {} (filled cells / ALL {} matrix rows x copies；'
+                      '传 fill_ref=<ref> 可按该 ref 可用行口径)'.format(sample, len(lines)))
         self._log_fill_rate(
-            OrderedDict([(sample, (len(lines),
-                                   {c: len(g) for c, g in sorted(d_copy.items())}))]))
+            OrderedDict([(sample, (_nrow,
+                                   {c: len(g) for c, g in sorted(d_copy.items())}))]), title=_title)
         # output: new columns {sample}_{copy} appended after the reference columns
         if prefix:
             fout = open('{}.alignment.csv'.format(prefix), 'w')
