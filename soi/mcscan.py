@@ -3230,7 +3230,7 @@ nw_order - > {}'.format(rooted_treefile)
 					elif i == 10:
 						logger.warn('...')
 					continue
-				newick = self.get_topology(iqtreefile, idmap=idmap, **kargs)
+				newick = self.get_topology(iqtreefile, idmap=idmap, strict=True, **kargs)
 				print(newick, file=fout)
 		if i > 0:
 			logger.warn('{} tree files missing'.format(i))
@@ -3356,7 +3356,7 @@ nw_order - > {}'.format(rooted_treefile)
 		min_bs = min(bootraps) if bootraps else 0
 		return min_bs
 
-	def get_topology(self, treefile, idmap=None, plain=True, **kargs):
+	def get_topology(self, treefile, idmap=None, plain=True, strict=False, **kargs):
 		from Bio.Phylo.NewickIO import Writer
 		if idmap is None:
 			try:
@@ -3365,11 +3365,21 @@ nw_order - > {}'.format(rooted_treefile)
 				idmap = {}
 		tree = Phylo.read(treefile, 'newick')
 		if idmap:
+			missing = []
 			for clade in tree.get_terminals():
 				if idmap and clade.name not in idmap:
-					logger.warn('ID `{}` in {} is not exists in idmap'.format(
-						clade.name, treefile))
+					if strict:
+						missing += [clade.name]
+					else:
+						logger.warn('ID `{}` in {} is not exists in idmap'.format(
+							clade.name, treefile))
 				clade.name = idmap.get(clade.name, clade.name)
+			if missing:
+				raise ValueError(
+					'{} of {} tips in {} not in idmap{}, e.g. {}. '
+					'通常是 .tmp/genetrees 与当前样本集(rename.list)不匹配，请清理该 ref 的 .tmp 后重跑'.format(
+						len(missing), len(tree.get_terminals()), treefile,
+						'' if len(missing) < 3 else ' (前 3 个)', ', '.join(missing[:3])))
 		newick = list(Writer([tree]).to_strings(plain=plain, **kargs))[0]
 		return newick
 
