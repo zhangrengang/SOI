@@ -550,6 +550,65 @@ class Alignment:
     def to_array(self):
         return np.array([line.genes for line in self])
 
+    def fillstat(self, design=None, fout=sys.stdout, **kargs):
+        """按 design 的 ref 分组统计每个样本的组装/填充（复用本解析器，不另写读矩阵代码）。
+
+        口径（与 Species/species-stats.tsv 的组装率对齐）：
+          靶基因   = 该组 ref 全部拷贝列都非空的行数（orthomap all_genes=0 口径）
+          组装     = 这些行里该样本至少一个拷贝列有基因的行数
+          唯一组装 = 恰有一个拷贝列有基因的行数
+          组装率%  = 唯一组装 / 靶基因；填充率% = 组装 / 靶基因
+        design: <acc> <species_id> <ref> [<type>]，与 species.design 同格式
+        """
+        if design is None:
+            raise ValueError('fillstat: need design=<species.design>')
+        from collections import Counter, OrderedDict
+        grp = OrderedDict()
+        for line in open(design):
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            tmp = line.rstrip('\n').split('\t')
+            if len(tmp) < 3:
+                continue
+            sp, rf = tmp[1].strip(), tmp[2].strip()
+            if not sp or not rf:
+                continue
+            grp.setdefault(rf, [])
+            if sp not in grp[rf]:
+                grp[rf].append(sp)
+        cols = self.colnames
+        if not cols:
+            raise ValueError('fillstat: 缺 colnames=（列名文件）')
+
+        def _cols(name):
+            return [i for i, c in enumerate(cols) if c == name or c.startswith(name + '_')]
+
+        refc = {rf: _cols(rf) for rf in grp}
+        sampc = {sp: _cols(sp) for rf in grp for sp in grp[rf]}
+        target = Counter()
+        filled = Counter()
+        unique = Counter()
+        for line in self:
+            genes = line.genes
+            for rf, jj in refc.items():
+                if all(j < len(genes) and genes[j] is not None for j in jj):
+                    target[rf] += 1
+            for sp, jj in sampc.items():
+                n = sum(1 for j in jj if j < len(genes) and genes[j] is not None)
+                if n >= 1:
+                    filled[sp] += 1
+                if n == 1:
+                    unique[sp] += 1
+        line = ['ref', 'sample', 'target', 'assembled', 'unique', 'rate%', 'fill%']
+        print('\t'.join(line), file=fout)
+        for rf in grp:
+            T = target[rf]
+            for sp in sorted(grp[rf], key=lambda x: (unique[x] / T if T else 0, x)):
+                line = [rf, sp, T, filled[sp], unique[sp],
+                        '%.1f' % (100.0 * unique[sp] / T if T else 0),
+                        '%.1f' % (100.0 * filled[sp] / T if T else 0)]
+                print('\t'.join(map(str, line)), file=fout)
+
     def stat_sps(self, prefix='stat_sps'):  # by species
         f1 = open(prefix+'.copy', 'w')
         f2 = open(prefix+'.ngenes', 'w')
@@ -780,7 +839,7 @@ class Alignment:
 
     def genetrees(self, pep, cds=None, outdir='genetrees', genetrees='sg.genetrees',
                   prefix=None, alignments='sg.alignments', max_missing=0.5, ncpu=50,
-                  tree_from='cds', nbin=10, **kargs):
+                  tree_from='cds', nbin=1, **kargs):
         # tree_from: 'cds'(默认, pal2nal 出密码子比对建树) / 'pep'(只用蛋白比对建树, 跳过 CDS)
         use_pep = str(tree_from).lower() == 'pep'
         if use_pep:
@@ -1894,6 +1953,9 @@ def main():
         alignment, bed,  gff = sys.argv[2:5]
         simples = sys.argv[5:]
         set_color_for_jcvi(alignment, bed,  gff, simples)
+    elif subcmd == 'fillstat':
+        alignment = sys.argv[2]
+        Alignment(alignment, **kargs).fillstat(**kargs)
     elif subcmd == 'stat_sgs':
         alignment = sys.argv[2]
         Alignment(alignment, **kargs).stat_sgs()
