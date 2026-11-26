@@ -551,13 +551,20 @@ class Alignment:
         return np.array([line.genes for line in self])
 
     def fillstat(self, design=None, fout=sys.stdout, **kargs):
-        """按 design 的 ref 分组统计每个样本的组装/填充（复用本解析器，不另写读矩阵代码）。
+        """按 design 的 ref 分组统计每个样本的填充情况（行口径 + 格子口径都出，复用本解析器）。
 
-        口径（与 Species/species-stats.tsv 的组装率对齐）：
-          靶基因   = 该组 ref 全部拷贝列都非空的行数（orthomap all_genes=0 口径）
-          组装     = 这些行里该样本至少一个拷贝列有基因的行数
-          唯一组装 = 恰有一个拷贝列有基因的行数
-          组装率%  = 唯一组装 / 靶基因；填充率% = 组装 / 靶基因
+        行口径：
+          target_rows = 该组 ref 全部拷贝列都非空的行数（orthomap all_genes=0 口径）
+          rows_filled = 这些行里该样本至少一个拷贝列有基因的行数
+          rows_single = 恰有一个拷贝列有基因的行数（单拷贝占用）
+        格子口径：
+          copies      = 该样本的拷贝列数
+          cells_filled= 在 target_rows 行内被填的格子总数
+          cell_max    = target_rows * copies
+        比率：
+          pct_rows    = rows_filled / target_rows       （行覆盖率：多少 ref 基因被碰到）
+          pct_single  = rows_single / rows_filled        （单拷贝率：碰到基因里只有一个拷贝被占的比例）
+          pct_cells   = cells_filled / cell_max          （格子填充率）
         design: <acc> <species_id> <ref> [<type>]，与 species.design 同格式
         """
         if design is None:
@@ -586,8 +593,9 @@ class Alignment:
         refc = {rf: _cols(rf) for rf in grp}
         sampc = {sp: _cols(sp) for rf in grp for sp in grp[rf]}
         target = Counter()
-        filled = Counter()
-        unique = Counter()
+        rows_filled = Counter()
+        rows_single = Counter()
+        cells = Counter()
         for line in self:
             genes = line.genes
             for rf, jj in refc.items():
@@ -596,17 +604,22 @@ class Alignment:
             for sp, jj in sampc.items():
                 n = sum(1 for j in jj if j < len(genes) and genes[j] is not None)
                 if n >= 1:
-                    filled[sp] += 1
+                    rows_filled[sp] += 1
                 if n == 1:
-                    unique[sp] += 1
-        line = ['ref', 'sample', 'target', 'assembled', 'unique', 'rate%', 'fill%']
-        print('\t'.join(line), file=fout)
+                    rows_single[sp] += 1
+                cells[sp] += n
+        header = ['ref', 'sample', 'target_rows', 'copies', 'rows_filled', 'rows_single',
+                  'cells_filled', 'pct_rows', 'pct_single', 'pct_cells']
+        print('\t'.join(header), file=fout)
         for rf in grp:
             T = target[rf]
-            for sp in sorted(grp[rf], key=lambda x: (unique[x] / T if T else 0, x)):
-                line = [rf, sp, T, filled[sp], unique[sp],
-                        '%.1f' % (100.0 * unique[sp] / T if T else 0),
-                        '%.1f' % (100.0 * filled[sp] / T if T else 0)]
+            for sp in sorted(grp[rf], key=lambda x: (-rows_filled[x], x)):
+                C = len(sampc[sp])
+                cmax = T * C
+                line = [rf, sp, T, C, rows_filled[sp], rows_single[sp], cells[sp],
+                        '%.1f' % (100.0 * rows_filled[sp] / T if T else 0),
+                        '%.1f' % (100.0 * rows_single[sp] / rows_filled[sp] if rows_filled[sp] else 0),
+                        '%.1f' % (100.0 * cells[sp] / cmax if cmax else 0)]
                 print('\t'.join(map(str, line)), file=fout)
 
     def stat_sps(self, prefix='stat_sps'):  # by species
