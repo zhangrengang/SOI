@@ -614,11 +614,11 @@ class Alignment:
                 full = d.get(C, 0) if C else 0
                 partial = filled - single - full
                 line = [rf, sp, T, C, filled, single, partial, full, cells[sp],
-                        '%.1f' % (100.0 * filled / T if T else 0),
-                        '%.1f' % (100.0 * single / filled if filled else 0),
-                        '%.1f' % (100.0 * partial / filled if filled else 0),
-                        '%.1f' % (100.0 * full / filled if filled else 0),
-                        '%.1f' % (100.0 * cells[sp] / (T * C) if T and C else 0)]
+                        '%.2f' % (100.0 * filled / T if T else 0),
+                        '%.2f' % (100.0 * single / filled if filled else 0),
+                        '%.2f' % (100.0 * partial / filled if filled else 0),
+                        '%.2f' % (100.0 * full / filled if filled else 0),
+                        '%.2f' % (100.0 * cells[sp] / (T * C) if T and C else 0)]
                 print('\t'.join(map(str, line)), file=fout)
 
     def stat_sps(self, prefix='stat_sps'):  # by species
