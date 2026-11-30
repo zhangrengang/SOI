@@ -955,7 +955,8 @@ class Alignment:
         '''按染色体合并 genetrees 的产物（每染色体一套，格式与 genetrees 一致）。
 
         gff    : all_species_gene.gff —— 第 1 列取染色体（原样），第 2 列是基因 id（形如 <refsp>|<gene>）
-        refsp  : 参考物种（矩阵行基因所属物种），用它在 GFF 里取染色体归属
+        refsp  : 参考物种（矩阵行基因所属物种）；只在日志里出现，并作为 anchor 的默认值
+        anchor : 染色体归属取哪一列的基因，默认 = refsp；矩阵锚定列是别的物种时显式传（例 anchor=P_MK）
         tmpdir : genetrees 的中间目录（含 XG<i>.cds.aln.trimal[.treefile]，文件名自带 SG id）；
                  缺省用 {prefix}.tmp，没有 prefix 时用 ./tmp
         **矩阵/colnames 必须与那次 genetrees 用的完全一致**（通常是 <ref>-appended.alignment.csv
@@ -973,7 +974,13 @@ class Alignment:
         # 不套任何过滤：tmp 里有哪些 SG 的文件就合并哪些（max_missing 是 genetrees 的事）
         # 文件名按 genetrees 自己的命名规则用行号构造（ogid_name），不 glob、不猜前缀/后缀；
         # pep 与 cds 两种模式的中间件后缀不同，哪个存在用哪个
-        anchor = kargs.get('anchor', 'P_MK')   # 锚定物种
+        # 锚定物种：染色体归属取该列基因（默认 = 位置参数 refsp；矩阵的锚定列不是它时要显式传 anchor=）
+        anchor = kargs.get('anchor', refsp)
+        if anchor not in self.colnames:
+            raise ValueError(
+                'chrsplit: anchor={!r} 不是矩阵的列名（列名有：{}）；'
+                '染色体归属要取锚定物种那一列，例如 anchor=P_MK'.format(
+                    anchor, ', '.join(self.colnames[:8]) + (' ...' if len(self.colnames) > 8 else '')))
         n_noanchor = 0
         d_sub, d_idmap, n_skip = {}, {}, 0
         for i, line in self.indexed():
